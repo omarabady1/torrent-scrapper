@@ -30,7 +30,13 @@ app.get('/', (req, res) => {
 
 app.use(getRouter(builder.getInterface()))
 
-app.listen(port, host, () => {
-  console.log(`Torrent Scraper addon listening on http://localhost:${port}`)
-  console.log(`Install URL: http://localhost:${port}/manifest.json`)
-})
+export default app
+
+// Vercel imports this module and serves the default export as a function.
+// Bind a port only for standalone hosts (local, Docker, Render, VPS).
+if (!process.env.VERCEL) {
+  app.listen(port, host, () => {
+    console.log(`Torrent Scraper addon listening on http://localhost:${port}`)
+    console.log(`Install URL: http://localhost:${port}/manifest.json`)
+  })
+}

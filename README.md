@@ -102,6 +102,28 @@ formatting for you.
 Streams are returned as info hashes plus a tracker list, so Stremio uses its own
 torrent engine (and any configured debrid service) to play them.
 
+## Deploy to Vercel (free, no card)
+
+Vercel auto-detects the Express entry point at `src/server.js` and runs the
+whole addon as a single function on the free Hobby plan, which does not require
+a credit card.
+
+1. Push the repository to GitHub (commands are in the Render section below).
+2. Go to [vercel.com/new](https://vercel.com/new) and import the repository.
+3. Vercel should select the **Express** framework preset automatically. If it
+   does not, choose **Express** manually and keep the root directory as `./`.
+4. Click **Deploy** — no build command or output directory is needed.
+5. Your addon is at `https://<project>.vercel.app/manifest.json`.
+
+Notes:
+
+- The Hobby plan includes 1M function invocations, 100 GB transfer and 4 CPU
+  hours per month. This addon is I/O bound, so it stays well inside that.
+- Vercel's IPs are blocked by some indexes. 1337x commonly returns 403 there,
+  which the addon treats as a failed provider and ignores. YTS, The Pirate Bay
+  and EZTV generally work.
+- The in-memory cache may reset between cold starts, which only affects latency.
+
 ## Deploy to Render (free tier)
 
 The repo ships a `render.yaml` Blueprint, so Render configures the service for
