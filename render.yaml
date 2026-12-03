@@ -1,0 +1,14 @@
+services:
+  - type: web
+    name: stremio-torrent-scraper
+    runtime: node
+    plan: free
+    buildCommand: npm ci
+    startCommand: npm start
+    healthCheckPath: /health
+    autoDeploy: true
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: MAX_STREAMS
+        value: 30

@@ -1,0 +1,163 @@
+# Torrent Scraper — Stremio Addon
+
+A Stremio addon that searches public torrent indexes and returns the results as
+playable streams. It resolves the IMDB id Stremio gives it to a title via
+Cinemeta, queries every enabled provider in parallel, then de-duplicates,
+ranks and formats the torrents for Stremio.
+
+## Providers
+
+| Provider | Content | How it is read |
+| --- | --- | --- |
+| YTS | Movies | Official JSON API (with mirror fallback) |
+| The Pirate Bay | Movies, series | `apibay.org` JSON mirror |
+| EZTV | Series | Official JSON API (IMDB id lookup) |
+| 1337x | Movies, series | HTML search + torrent detail pages |
+
+A failing or blocked provider never breaks the response — its error is logged
+and the remaining providers still return streams.
+
+## Quick start
+
+```bash
+npm install
+cp .env.example .env
+npm start
+```
+
+The addon listens on `http://localhost:7000` and the manifest is at
+`http://localhost:7000/manifest.json`. Opening the root URL shows an install
+page with a copy button and a one-click `stremio://` link.
+
+## Install in Stremio
+
+1. Start the addon.
+2. Open Stremio → **Addons** → **Community Addons** → **Install from URL**.
+3. Paste `http://localhost:7000/manifest.json`.
+
+The desktop app accepts plain `http://localhost`. Stremio Web and the mobile
+apps require an HTTPS URL, so deploy the addon (Render, Railway, Fly.io, a VPS
+behind Caddy/nginx, etc.) and use the public URL instead. `HOST=0.0.0.0` is
+already the default so a container or LAN host works out of the box.
+
+## Configuration
+
+All settings are environment variables; see `.env.example`.
+
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `PORT` | `7000` | HTTP port |
+| `HOST` | `0.0.0.0` | Bind address |
+| `MAX_STREAMS` | `30` | Streams returned per request |
+| `REQUEST_TIMEOUT_MS` | `10000` | Per HTTP request timeout |
+| `SEARCH_TIMEOUT_MS` | `15000` | Budget for a single provider |
+| `SEARCH_CACHE_TTL_MS` | `600000` | Search result cache lifetime |
+| `CINEMETA_URL` | `https://v3-cinemeta.strem.io` | Metadata source |
+| `YTS_URL` | `https://yts.mx` | YTS base URL |
+| `APIBAY_URL` | `https://apibay.org` | Pirate Bay API base URL |
+| `EZTV_URL` | `https://eztv.re` | EZTV base URL |
+| `X1337_URL` | `https://1337x.to` | 1337x base URL |
+
+Sites move domains regularly. If a provider starts returning nothing, check its
+log line and update the matching `*_URL` variable.
+
+## Adding a provider
+
+Each provider is a small object in `src/providers/`:
+
+```js
+export default {
+  id: 'example',
+  label: 'Example',
+  types: ['movie'], // or ['movie', 'series']
+
+  async search({ type, imdbId, title, year, season, episode }) {
+    return [
+      {
+        title: 'Movie.2010.1080p.BluRay.x264',
+        infoHash: 'ABCDEF0123456789ABCDEF0123456789ABCDEF01',
+        seeders: 120,
+        leechers: 4,
+        size: 1610612736, // bytes, optional
+      },
+    ]
+  },
+}
+```
+
+Register it in the `providers` array in `src/providers/index.js`. The addon
+handles de-duplication by info hash, quality detection, sorting and stream
+formatting for you.
+
+## How the stream handler works
+
+1. Stremio requests `/stream/{type}/{id}.json`.
+2. The id is parsed into an IMDB id plus season/episode (`tt0944947:2:5`).
+3. Cinemeta resolves the title and year (cached for 24 h).
+4. Every provider supporting the type is queried in parallel (cached for
+   10 min).
+5. Torrents are de-duplicated by info hash, ranked by quality then seeders, and
+   trimmed to `MAX_STREAMS`.
+
+Streams are returned as info hashes plus a tracker list, so Stremio uses its own
+torrent engine (and any configured debrid service) to play them.
+
+## Deploy to Render (free tier)
+
+The repo ships a `render.yaml` Blueprint, so Render configures the service for
+you.
+
+1. Push this folder to a GitHub repository:
+   ```bash
+   git init
+   git add .
+   git commit -m "feat: add Stremio torrent scraper addon"
+   git remote add origin https://github.com/<you>/stremio-torrent-scraper.git
+   git branch -M main
+   git push -u origin main
+   ```
+2. Sign in at [render.com](https://render.com) with GitHub.
+3. **New → Blueprint**, select the repository, and click **Apply**. Render
+   reads `render.yaml` (Node runtime, `npm ci`, `npm start`, health check
+   `/health`, free plan).
+4. Wait for the first deploy, then copy the service URL, e.g.
+   `https://stremio-torrent-scraper.onrender.com`.
+5. Install it in Stremio with
+   `https://stremio-torrent-scraper.onrender.com/manifest.json`.
+
+If you prefer a manual service instead of a Blueprint, use **New → Web
+Service** with build command `npm ci`, start command `npm start`, plan
+**Free**, and health check path `/health`.
+
+### Keep it awake
+
+Free Render services sleep after about 15 minutes without traffic, and a cold
+start can exceed Stremio's request timeout. Create a free monitor at
+[UptimeRobot](https://uptimerobot.com) or [cron-job.org](https://cron-job.org)
+that requests `https://<your-service>.onrender.com/health` every 5–10 minutes.
+For guaranteed latency, upgrade the service to the paid always-on plan.
+
+### Render notes
+
+- Render injects `PORT`; the app already binds `0.0.0.0` and reads `PORT`.
+- No persistent disk or database is required; caches are in memory and reset on
+  redeploy or cold start.
+- Cloud IPs are sometimes blocked by indexes. 1337x commonly returns 403 from
+  Render, which the addon treats as a failed provider and ignores. YTS, The
+  Pirate Bay and EZTV generally work.
+
+## Development
+
+```bash
+npm run dev   # restart on change
+npm test      # unit tests for parsing and ranking helpers
+```
+
+## Notes and limitations
+
+- Scraping HTML indexes is inherently brittle; 1337x in particular may block
+  datacenter IPs or change its markup.
+- The addon only returns torrent metadata. It does not host, proxy or store any
+  content, and playback depends on peers being available.
+- Use it only for content you are legally allowed to access in your
+  jurisdiction.
