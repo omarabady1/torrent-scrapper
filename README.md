@@ -13,6 +13,9 @@ ranks and formats the torrents for Stremio.
 | The Pirate Bay | Movies, series | `apibay.org` JSON mirror |
 | EZTV | Series | Official JSON API (IMDB id lookup) |
 | 1337x | Movies, series | HTML search + torrent detail pages |
+| LimeTorrents | Movies, series | HTML search (info hash in the download link) |
+| Kickass | Movies, series | HTML search + torrent detail pages |
+| Nyaa | Series (anime) | RSS feed with info hash, seeders and size |
 
 A failing or blocked provider never breaks the response — its error is logged
 and the remaining providers still return streams.
@@ -57,6 +60,9 @@ All settings are environment variables; see `.env.example`.
 | `APIBAY_URL` | `https://apibay.org` | Pirate Bay API base URL |
 | `EZTV_URL` | `https://eztv.re` | EZTV base URL |
 | `X1337_URL` | `https://1337x.to` | 1337x base URL |
+| `LIMETORRENTS_URL` | `https://www.limetorrents.lol` | LimeTorrents base URL |
+| `KICKASS_URL` | `https://kickasstorrents.to` | Kickass base URL |
+| `NYAA_URL` | `https://nyaa.si` | Nyaa base URL |
 
 Sites move domains regularly. If a provider starts returning nothing, check its
 log line and update the matching `*_URL` variable.
@@ -98,6 +104,13 @@ formatting for you.
    10 min).
 5. Torrents are de-duplicated by info hash, ranked by quality then seeders, and
    trimmed to `MAX_STREAMS`.
+6. Each stream shows the indexer, resolution, codec and release group, plus
+   seeders, leechers, size, source and audio in the title.
+
+Release groups such as FLUX, PSA, MeGusta and TheCuteness are not separate
+sites; they are tags at the end of a torrent name (`...1080p.WEB-DL.x265-PSA`).
+The addon detects them from every provider's results and displays them, so they
+appear whenever an indexer has that release.
 
 Streams are returned as info hashes plus a tracker list, so Stremio uses its own
 torrent engine (and any configured debrid service) to play them.
@@ -120,8 +133,8 @@ Notes:
 - The Hobby plan includes 1M function invocations, 100 GB transfer and 4 CPU
   hours per month. This addon is I/O bound, so it stays well inside that.
 - Vercel's IPs are blocked by some indexes. 1337x commonly returns 403 there,
-  which the addon treats as a failed provider and ignores. YTS, The Pirate Bay
-  and EZTV generally work.
+  which the addon treats as a failed provider and ignores. YTS, The Pirate Bay,
+  EZTV, LimeTorrents and Kickass generally work.
 - The in-memory cache may reset between cold starts, which only affects latency.
 
 ## Deploy to Render (free tier)
@@ -166,7 +179,7 @@ For guaranteed latency, upgrade the service to the paid always-on plan.
   redeploy or cold start.
 - Cloud IPs are sometimes blocked by indexes. 1337x commonly returns 403 from
   Render, which the addon treats as a failed provider and ignores. YTS, The
-  Pirate Bay and EZTV generally work.
+  Pirate Bay, EZTV, LimeTorrents and Kickass generally work.
 
 ## Development
 

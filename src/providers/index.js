@@ -1,5 +1,8 @@
 import { createCache } from '../util/cache.js'
 import eztv from './eztv.js'
+import kickass from './kickass.js'
+import limetorrents from './limetorrents.js'
+import nyaa from './nyaa.js'
 import piratebay from './piratebay.js'
 import x1337 from './x1337.js'
 import yts from './yts.js'
@@ -20,10 +23,19 @@ import yts from './yts.js'
  * @property {number} [leechers]
  * @property {number} [size]
  * @property {string} [provider]
+ * @property {string} [group] Release group when the listing truncates it.
  */
 
 /** Add new scrapers here; each one only needs to match the provider shape. */
-export const providers = [yts, piratebay, eztv, x1337]
+export const providers = [
+  yts,
+  piratebay,
+  eztv,
+  x1337,
+  limetorrents,
+  kickass,
+  nyaa,
+]
 
 const SEARCH_TIMEOUT_MS = Number(process.env.SEARCH_TIMEOUT_MS) || 15000
 const cache = createCache({

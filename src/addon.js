@@ -2,7 +2,7 @@ import sdk from 'stremio-addon-sdk'
 import { resolveMeta } from './meta.js'
 import { searchProviders } from './providers/index.js'
 import { parseStremioId } from './util/id.js'
-import { detectQuality } from './util/quality.js'
+import { describeRelease } from './util/release.js'
 import { formatBytes } from './util/torrent.js'
 
 const { addonBuilder } = sdk
@@ -19,11 +19,11 @@ const TRACKERS = [
 
 export const manifest = {
   id: 'org.community.torrentscraper',
-  version: '1.0.0',
+  version: '1.1.0',
   name: 'Torrent Scraper',
   description:
-    'Aggregates public torrent indexes (YTS, The Pirate Bay, EZTV, 1337x) ' +
-    'into Stremio streams.',
+    'Aggregates public torrent indexes (YTS, The Pirate Bay, EZTV, 1337x, ' +
+    'LimeTorrents, Kickass, Nyaa) into Stremio streams.',
   types: ['movie', 'series'],
   resources: ['stream'],
   idPrefixes: ['tt'],
@@ -78,23 +78,50 @@ function toStreams(torrents, type) {
   })
 
   return unique
-    .map((torrent) => ({ torrent, quality: detectQuality(torrent.title) }))
+    .map((torrent) => ({
+      torrent,
+      release: describeRelease(torrent.title, torrent.group),
+    }))
     .sort(
       (a, b) =>
-        b.quality.rank - a.quality.rank ||
+        b.release.rank - a.release.rank ||
         (b.torrent.seeders ?? 0) - (a.torrent.seeders ?? 0),
     )
     .slice(0, MAX_STREAMS)
-    .map(({ torrent, quality }) => ({
-      name: `${torrent.provider}\n${quality.label}`,
+    .map(({ torrent, release }) => ({
+      name: `${torrent.provider}\n${[
+        release.resolution,
+        release.codec,
+        release.group,
+      ]
+        .filter(Boolean)
+        .join(' · ')}`,
       title: [
         torrent.title,
-        `${formatBytes(torrent.size)} · ${torrent.seeders ?? 0} seeders`,
+        [
+          `👤 ${torrent.seeders ?? 0} seeders`,
+          `${torrent.leechers ?? 0} leechers`,
+          `💾 ${formatBytes(torrent.size)}`,
+        ].join(' · '),
+        [
+          `🌐 ${torrent.provider}`,
+          release.source,
+          release.audio,
+          release.hdr ? 'HDR' : undefined,
+        ]
+          .filter(Boolean)
+          .join(' · '),
       ].join('\n'),
       infoHash: torrent.infoHash,
       sources: TRACKERS.map((tracker) => `tracker:${tracker}`),
       behaviorHints: {
-        bingeGroup: `torrentscraper-${quality.label}`,
+        bingeGroup: [
+          'torrentscraper',
+          release.resolution,
+          release.group ?? release.codec,
+        ]
+          .filter(Boolean)
+          .join('-'),
         ...(type === 'series' ? { filename: torrent.title } : {}),
       },
     }))
