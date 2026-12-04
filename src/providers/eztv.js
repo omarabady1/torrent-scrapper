@@ -1,6 +1,6 @@
 import { fetchJson } from '../util/http.js'
 
-const BASE_URL = process.env.EZTV_URL || 'https://eztv.re'
+const BASE_URL = process.env.EZTV_URL || 'https://eztvx.to'
 const PAGE_SIZE = 100
 const MAX_PAGES = 4
 
@@ -12,6 +12,8 @@ export default {
   id: 'eztv',
   label: 'EZTV',
   types: ['series'],
+  // Looked up by IMDB id, so every result is the requested show.
+  titleFilter: false,
 
   /**
    * @param {import('./index.js').SearchContext} context

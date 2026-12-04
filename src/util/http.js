@@ -27,7 +27,9 @@ export async function fetchText(url, options = {}) {
   })
 
   if (!response.ok) {
-    throw new Error(`GET ${url} failed with HTTP ${response.status}`)
+    throw new Error(
+      `${rest.method ?? 'GET'} ${url} failed with HTTP ${response.status}`,
+    )
   }
 
   return response.text()

@@ -12,6 +12,8 @@ export default {
   id: 'nyaa',
   label: 'Nyaa',
   types: ['series'],
+  // Anime releases often use the romaji title, not the Cinemeta one.
+  titleFilter: false,
 
   /**
    * @param {import('./index.js').SearchContext} context

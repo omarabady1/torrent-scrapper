@@ -9,7 +9,8 @@ ranks and formats the torrents for Stremio.
 
 | Provider | Content | How it is read |
 | --- | --- | --- |
-| YTS | Movies | Official JSON API (with mirror fallback) |
+| YTS | Movies | Official JSON API, looked up by IMDB id (with mirror fallback) |
+| Knaben | Movies, series | JSON search API over cached TPB, 1337x, YTS, Nyaa and more listings; reachable from cloud hosts |
 | The Pirate Bay | Movies, series | `apibay.org` JSON mirror |
 | EZTV | Series | Official JSON API (IMDB id lookup) |
 | 1337x | Movies, series | HTML search + torrent detail pages |
@@ -57,9 +58,10 @@ All settings are environment variables; see `.env.example`.
 | `SEARCH_TIMEOUT_MS` | `15000` | Budget for a single provider |
 | `SEARCH_CACHE_TTL_MS` | `600000` | Search result cache lifetime |
 | `CINEMETA_URL` | `https://v3-cinemeta.strem.io` | Metadata source |
-| `YTS_URL` | `https://yts.mx` | YTS base URL |
+| `YTS_URL` | `https://movies-api.accel.li` | YTS API base URL (falls back to mirrors) |
+| `KNABEN_URL` | `https://api.knaben.org/v1` | Knaben search API |
 | `APIBAY_URL` | `https://apibay.org` | Pirate Bay API base URL |
-| `EZTV_URL` | `https://eztv.re` | EZTV base URL |
+| `EZTV_URL` | `https://eztvx.to` | EZTV base URL |
 | `X1337_URL` | `https://1337x.to` | 1337x base URL |
 | `LIMETORRENTS_URL` | `https://www.limetorrents.lol` | LimeTorrents base URL |
 | `KICKASS_URL` | `https://kickasstorrents.to` | Kickass base URL |
@@ -104,10 +106,29 @@ formatting for you.
 3. Cinemeta resolves the title and year (cached for 24 h).
 4. Every provider supporting the type is queried in parallel (cached for
    10 min).
-5. Torrents are de-duplicated by info hash, ranked by quality then seeders, and
-   trimmed to `MAX_STREAMS`.
-6. Each stream shows the indexer, resolution, codec and release group, plus
-   seeders, leechers, size, source and audio in the title.
+5. Results from text searches are kept only when the name starts with the
+   title and is followed by the right year (movies) or the exact episode
+   (series), so "The Bear S03E01" no longer returns "The Great S03E01 ... the
+   Bear". Season packs and multi-episode torrents are dropped.
+6. Torrents are de-duplicated by info hash. When several indexes list the same
+   torrent, the name that reveals the most details wins (The Pirate Bay cuts
+   names at 64 characters), and the highest peer counts are kept.
+7. Torrents are ranked by resolution then seeders, and trimmed to
+   `MAX_STREAMS`.
+8. Each stream is laid out as a header with the resolution and source
+   (`1080p · BluRay`), then one line per detail the name reveals:
+
+   ```text
+   👤 106 seeders · 4 peers
+   🎞️ H.265 · DV · HDR10 · 10-bit
+   🔊 TrueHD Atmos · 7.1 · 🇺🇸 🇮🇹
+   💬 Multi
+   💾 4.7 GB
+   🏷️ d3g
+   🔍 TPB
+   ```
+
+   Lines the name says nothing about are left out.
 
 Release groups such as FLUX, PSA, MeGusta and TheCuteness are not separate
 sites; they are tags at the end of a torrent name (`...1080p.WEB-DL.x265-PSA`).
@@ -134,7 +155,7 @@ a credit card.
 
 The `/debug` response lists every provider, whether it succeeded, how many
 results it returned, and the error when it failed. The manifest version must
-match the latest release (`1.2.0`); if it does not, Vercel is still serving an
+match the latest release (`1.3.0`); if it does not, Vercel is still serving an
 old deployment.
 
 Notes:
@@ -142,8 +163,10 @@ Notes:
 - The Hobby plan includes 1M function invocations, 100 GB transfer and 4 CPU
   hours per month. This addon is I/O bound, so it stays well inside that.
 - Vercel's IPs are blocked by some indexes. 1337x commonly returns 403 there,
-  which the addon treats as a failed provider and ignores. YTS, The Pirate Bay,
-  EZTV, LimeTorrents and Kickass generally work.
+  and others may fail too; the addon treats a blocked index as a failed
+  provider and ignores it. Knaben and Torrents.csv are plain JSON APIs that
+  serve the same listings from their own servers, so they keep results coming.
+  Use `/debug` to see which providers your deployment reaches.
 - The in-memory cache may reset between cold starts, which only affects latency.
 - `vercel.json` raises the function limit to 30 seconds so slow indexes do not
   cut off the whole response.

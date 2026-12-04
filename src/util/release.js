@@ -1,44 +1,111 @@
-const CAM_PATTERN = /\b(hdcam|camrip|cam|hdts|telesync|telecine|ts)\b/i
+/*
+ * Every pattern below runs on a normalized name: dots, underscores and
+ * brackets become spaces, so "H.264", "H 264" and "DDP5.1" / "DDP5 1" (the
+ * forms different indexes produce for the same release) read the same way.
+ */
 
 const RESOLUTIONS = [
-  { label: '2160p', rank: 5, re: /\b2160p\b/i },
-  { label: '1080p', rank: 4, re: /\b1080p\b/i },
-  { label: '720p', rank: 3, re: /\b720p\b/i },
-  { label: '480p', rank: 2, re: /\b480p\b/i },
+  { label: '2160p', rank: 6, re: /\b(2160p|4320p|3840x2160)\b/ },
+  { label: '1440p', rank: 5, re: /\b1440p\b/ },
+  { label: '1080p', rank: 4, re: /\b(1080[pi]|1920x1080)\b/ },
+  { label: '720p', rank: 3, re: /\b(720p|1280x720)\b/ },
+  { label: '576p', rank: 2, re: /\b576p\b/ },
+  { label: '480p', rank: 2, re: /\b(480p|360p)\b/ },
 ]
 
-const UHD_PATTERN = /\b(4k|uhd)\b/i
+/** "UHD"/"4K" can describe the source, so an explicit resolution wins. */
+const UHD = /\b(4k|uhd)\b/
+
+const CAM = /\b(hdcam|camrip|cam|hdts|telesync|telecine|ts)\b/
+
+/** Sources that only exist in standard definition. */
+const SD_HINT = /\b(dvdrip|dvdscr|dvd|xvid|divx|mp4 mobile|480p)\b/
 
 const SOURCES = [
-  { label: 'REMUX', re: /\bremux\b/i },
-  { label: 'BluRay', re: /\b(bluray|blu-ray|bdrip|brrip)\b/i },
-  { label: 'WEB-DL', re: /\bweb[- .]?dl\b/i },
-  { label: 'WEBRip', re: /\bweb[- .]?rip\b/i },
-  { label: 'HDTV', re: /\bhdtv\b/i },
-  { label: 'DVDRip', re: /\b(dvdrip|dvdscr|dvd)\b/i },
-  { label: 'HDCAM', re: /\b(hdcam|camrip|cam|ts)\b/i },
+  { label: 'REMUX', re: /\b(bd)?remux\b/ },
+  { label: 'BluRay', re: /\b(blu ?ray|bdrip|brrip|bd25|bd50)\b/ },
+  { label: 'WEB-DL', re: /\bweb[- ]?dl\b/ },
+  { label: 'WEBRip', re: /\bweb[- ]?rip\b/ },
+  { label: 'WEB', re: /\bweb\b/ },
+  { label: 'HDRip', re: /\bhdrip\b/ },
+  { label: 'HDTV', re: /\b(hdtv|pdtv|tvrip|dsr)\b/ },
+  { label: 'DVDRip', re: /\b(dvdrip|dvdscr|dvd5|dvd9|dvd)\b/ },
+  { label: 'CAM', re: CAM },
 ]
 
 const CODECS = [
-  { label: 'x265', re: /\b(x265|h[ .]?265|hevc)\b/i },
-  { label: 'x264', re: /\b(x264|h[ .]?264|avc)\b/i },
-  { label: 'AV1', re: /\bav1\b/i },
-  { label: 'VP9', re: /\bvp9\b/i },
-  { label: 'XviD', re: /\bxvid\b/i },
+  // Index names are often cut off mid-token, e.g. "... 1080p HEV".
+  { label: 'H.265', re: /\b(x ?265|h ?265|hevc|hev$)\b/ },
+  { label: 'H.264', re: /\b(x ?264|h ?264|avc)\b/ },
+  { label: 'AV1', re: /\bav1\b/ },
+  { label: 'VP9', re: /\bvp9\b/ },
+  { label: 'XviD', re: /\bxvid\b/ },
+  { label: 'DivX', re: /\bdivx\b/ },
+  { label: 'MPEG-2', re: /\bmpeg ?2\b/ },
 ]
+
+const BIT_DEPTHS = [
+  { label: '12-bit', re: /\b12 ?bit\b/ },
+  { label: '10-bit', re: /\b(10 ?bit|10b|hi10p?)\b/ },
+]
+
+const HDR_FORMATS = [
+  { label: 'HDR10+', re: /\bhdr10(\+|plus)/ },
+  { label: 'HDR10', re: /\bhdr10\b(?!\+)/ },
+  { label: 'HDR', re: /\bhdr\b/ },
+]
+
+const DOLBY_VISION = /\b(dv|dovi|dolby ?vision)\b/
 
 const AUDIOS = [
-  { label: 'Atmos', re: /\batmos\b/i },
-  { label: 'TrueHD', re: /\btruehd\b/i },
-  { label: 'DTS-HD', re: /\bdts[- .]?hd\b/i },
-  { label: 'DTS', re: /\bdts\b/i },
-  { label: 'DD+', re: /\bdd\+|\bddp|\beac3\b/i },
-  { label: 'AC3', re: /\b(ac3|dd5[ .]?1|dd7[ .]?1)\b/i },
-  { label: 'AAC', re: /\baac\b/i },
-  { label: 'FLAC', re: /\bflac\b/i },
+  { label: 'TrueHD', re: /\btrue ?hd/ },
+  { label: 'DTS-HD MA', re: /\bdts[- ]?hd[- ]?ma\b/ },
+  { label: 'DTS:X', re: /\bdts[- :]?x\b/ },
+  { label: 'DTS-HD', re: /\bdts[- ]?hd\b/ },
+  { label: 'DTS', re: /\bdts/ },
+  { label: 'DD+', re: /\b(ddp|dd\+|e-?ac-?3)/ },
+  { label: 'DD', re: /\b(dd|ac-?3|dolby digital)(\d|\b)/ },
+  { label: 'FLAC', re: /\bflac/ },
+  { label: 'Opus', re: /\bopus\b/ },
+  { label: 'AAC', re: /\baac/ },
+  { label: 'MP3', re: /\bmp3\b/ },
+  { label: 'PCM', re: /\bl?pcm\b/ },
 ]
 
-const HDR_PATTERN = /\b(hdr10\+?|hdr|dolby[ .]?vision|dovi|dv)\b/i
+const ATMOS = /\batmos\b/
+
+/** "DDP5 1", "AAC2 0", "7 1" (dots are already spaces) and "6CH" forms. */
+const CHANNELS = /(?<!\d)([2567]) ([01])(?!\d)/
+const CHANNEL_COUNTS = { '2ch': '2.0', '6ch': '5.1', '8ch': '7.1' }
+const CHANNEL_LAYOUTS = new Set(['2.0', '2.1', '5.0', '5.1', '6.1', '7.1'])
+
+/** Audio languages advertised in the name, shown as flags. */
+const LANGUAGES = [
+  { flag: '🇺🇸', re: /\b(eng|english|english dub)\b/ },
+  { flag: '🇮🇹', re: /\b(ita|italian)\b/ },
+  { flag: '🇫🇷', re: /\b(fre|fra|french|truefrench|vff|vfq|vf2|vfi)\b/ },
+  { flag: '🇩🇪', re: /\b(ger|deu|german)\b/ },
+  { flag: '🇪🇸', re: /\b(spa|spanish|castellano|esp)\b/ },
+  { flag: '🇲🇽', re: /\blatino\b/ },
+  { flag: '🇧🇷', re: /\b(dublado|pt ?br|brazilian)\b/ },
+  { flag: '🇵🇹', re: /\bportuguese\b/ },
+  { flag: '🇷🇺', re: /\b(rus|russian)\b/ },
+  { flag: '🇺🇦', re: /\b(ukr|ukrainian)\b/ },
+  { flag: '🇵🇱', re: /\b(pol|polish|pldub|pl)\b/ },
+  { flag: '🇳🇱', re: /\b(dut|dutch)\b/ },
+  { flag: '🇹🇷', re: /\b(tur|turkish)\b/ },
+  { flag: '🇸🇦', re: /\b(ara|arabic)\b/ },
+  { flag: '🇮🇳', re: /\b(hin|hindi|tam|tamil|tel|telugu|mal|malayalam|kan|kannada)\b/ },
+  { flag: '🇯🇵', re: /\b(jpn|jap|japanese)\b/ },
+  { flag: '🇰🇷', re: /\b(kor|korean)\b/ },
+  { flag: '🇨🇳', re: /\b(chinese|mandarin|cantonese)\b/ },
+  { flag: '🇭🇺', re: /\b(hun|hungarian)\b/ },
+  { flag: '🇨🇿', re: /\b(cze|czech)\b/ },
+]
+
+const MULTI_AUDIO = /\b(multi|multi audio|dual audio|dual)\b/
+const MULTI_SUBS = /\bmulti ?-?subs?\b/
+const ENGLISH_SUBS = /\b(eng ?-?subs?|e-?subs?)\b/
 
 /** Tokens that look like a trailing group but are actually formats or tags. */
 const GROUP_BLOCKLIST = new Set([
@@ -51,7 +118,30 @@ const GROUP_BLOCKLIST = new Set([
   '10bit', '8bit', 'uhd', '4k',
   'ita', 'eng', 'spa', 'fre', 'ger', 'rus', 'jpn', 'kor', 'chi', 'por',
   'hin', 'tam', 'tel', 'vff', 'vf', 'vostfr',
+  'eztv', 'eztvx', 'tgx', 'torrentgalaxy', 'ettv', 'rartv', 'rarbg',
 ])
+
+/**
+ * Uploader and site tags that follow the release group, e.g.
+ * "...H264-CAKES EZTV", "...x265-MiNX[TGx]" or "...HEVC-CMRG mkv EZTV".
+ */
+const SITE_SUFFIX =
+  /(?:[\s.]*(?:\[[^\]]*\b(?:eztvx?|tgx|ettv|rartv|rarbg)\b[^\]]*\]|\b(?:eztvx?|tgx|ettv|rartv|rarbg|mkv|mp4)\b))+\s*$/i
+
+/**
+ * @typedef {Object} Release
+ * @property {string} resolution e.g. "1080p", "SD", "CAM" or "Unknown".
+ * @property {number} rank Higher is better; used to sort streams.
+ * @property {string} [source] e.g. "BluRay", "WEB-DL", "REMUX".
+ * @property {string} [codec] e.g. "H.265", "H.264", "AV1".
+ * @property {string} [bitDepth] e.g. "10-bit".
+ * @property {string[]} hdr e.g. ["DV", "HDR10"]; empty for SDR.
+ * @property {string} [audio] e.g. "TrueHD Atmos", "DD+".
+ * @property {string} [channels] e.g. "5.1".
+ * @property {string[]} languages Flag emoji, plus "Multi" for multi-audio.
+ * @property {string[]} subtitles Flag emoji or "Multi".
+ * @property {string} [group] Release group such as FLUX or PSA.
+ */
 
 /**
  * Describes the technical details advertised in a torrent name.
@@ -62,58 +152,108 @@ const GROUP_BLOCKLIST = new Set([
  *
  * @param {string} title
  * @param {string} [groupHint] Release group read from a truncated listing.
- * @returns {{
- *   resolution: string,
- *   rank: number,
- *   source?: string,
- *   codec?: string,
- *   audio?: string,
- *   hdr: boolean,
- *   group?: string
- * }}
+ * @returns {Release}
  */
 export function describeRelease(title = '', groupHint) {
-  const { resolution, rank } = detectResolution(title)
+  const text = normalize(title)
+  // "EngSubs" or "Multi-Subs" describe subtitles, not the audio track.
+  const audioText = text.replace(MULTI_SUBS, ' ').replace(ENGLISH_SUBS, ' ')
+  const languages = LANGUAGES.filter(({ re }) => re.test(audioText)).map(
+    ({ flag }) => flag,
+  )
+  if (MULTI_AUDIO.test(audioText)) languages.push('Multi')
 
   return {
-    resolution,
-    rank,
-    source: firstMatch(title, SOURCES),
-    codec: firstMatch(title, CODECS),
-    audio: firstMatch(title, AUDIOS),
-    hdr: HDR_PATTERN.test(title),
+    ...detectResolution(text),
+    source: firstMatch(text, SOURCES),
+    codec: firstMatch(text, CODECS),
+    bitDepth: firstMatch(text, BIT_DEPTHS),
+    hdr: detectHdr(text),
+    audio: detectAudio(text),
+    channels: detectChannels(text),
+    languages: [...new Set(languages)],
+    subtitles: MULTI_SUBS.test(text)
+      ? ['Multi']
+      : ENGLISH_SUBS.test(text)
+        ? ['🇺🇸']
+        : [],
     group: detectGroup(title) ?? groupHint,
   }
 }
 
 /**
+ * Lower-cases a name and turns separators into single spaces.
+ *
  * @param {string} title
- * @returns {{ resolution: string, rank: number }}
+ * @returns {string}
  */
-function detectResolution(title) {
-  if (CAM_PATTERN.test(title)) return { resolution: 'CAM', rank: 0 }
-
-  for (const pattern of RESOLUTIONS) {
-    if (pattern.re.test(title)) {
-      return { resolution: pattern.label, rank: pattern.rank }
-    }
-  }
-
-  if (UHD_PATTERN.test(title)) return { resolution: '2160p', rank: 5 }
-
-  return { resolution: 'SD', rank: 1 }
+function normalize(title) {
+  return String(title)
+    .toLowerCase()
+    .replace(/\s*\.{2,}\s*$/, '')
+    .replace(/[._()[\]{}]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
 }
 
 /**
- * @param {string} title
+ * @param {string} text Normalized name.
+ * @returns {{ resolution: string, rank: number }}
+ */
+function detectResolution(text) {
+  if (CAM.test(text)) return { resolution: 'CAM', rank: 0 }
+
+  const match =
+    RESOLUTIONS.find(({ re }) => re.test(text)) ??
+    (UHD.test(text) ? RESOLUTIONS[0] : undefined)
+
+  if (match) return { resolution: match.label, rank: match.rank }
+  if (SD_HINT.test(text)) return { resolution: 'SD', rank: 2 }
+  return { resolution: 'Unknown', rank: 1 }
+}
+
+/**
+ * @param {string} text Normalized name.
+ * @returns {string[]}
+ */
+function detectHdr(text) {
+  const formats = []
+  if (DOLBY_VISION.test(text)) formats.push('DV')
+  const hdr = firstMatch(text, HDR_FORMATS)
+  if (hdr) formats.push(hdr)
+  return formats
+}
+
+/**
+ * @param {string} text Normalized name.
+ * @returns {string | undefined}
+ */
+function detectAudio(text) {
+  const codec = firstMatch(text, AUDIOS)
+  if (!ATMOS.test(text)) return codec
+  return codec ? `${codec} Atmos` : 'Atmos'
+}
+
+/**
+ * @param {string} text Normalized name.
+ * @returns {string | undefined}
+ */
+function detectChannels(text) {
+  const layout = CHANNELS.exec(text)
+  if (layout && CHANNEL_LAYOUTS.has(`${layout[1]}.${layout[2]}`)) {
+    return `${layout[1]}.${layout[2]}`
+  }
+  const count = /\b([268]ch)\b/.exec(text)?.[1]
+  return count ? CHANNEL_COUNTS[count] : undefined
+}
+
+/**
+ * @param {string} text
  * @param {{ label: string, re: RegExp }[]} patterns
  * @returns {string | undefined}
  */
-function firstMatch(title, patterns) {
-  for (const pattern of patterns) {
-    if (pattern.re.test(title)) return pattern.label
-  }
-  return undefined
+function firstMatch(text, patterns) {
+  return patterns.find(({ re }) => re.test(text))?.label
 }
 
 /**
@@ -123,6 +263,7 @@ function firstMatch(title, patterns) {
 function detectGroup(title) {
   const cleaned = String(title)
     .replace(/\.(mkv|mp4|avi|mov|m4v|wmv)$/i, '')
+    .replace(SITE_SUFFIX, '')
     .trim()
 
   const leading = /^\[([^\]]{2,30})\]/.exec(cleaned)

@@ -1,6 +1,9 @@
 import { createCache } from '../util/cache.js'
+import { matchesRequest } from '../util/match.js'
+import { describeRelease } from '../util/release.js'
 import eztv from './eztv.js'
 import kickass from './kickass.js'
+import knaben from './knaben.js'
 import limetorrents from './limetorrents.js'
 import nyaa from './nyaa.js'
 import piratebay from './piratebay.js'
@@ -23,13 +26,26 @@ import yts from './yts.js'
  * @property {number} [seeders]
  * @property {number} [leechers]
  * @property {number} [size]
- * @property {string} [provider]
+ * @property {string} [provider] Defaults to the provider's label.
  * @property {string} [group] Release group when the listing truncates it.
+ *
+ * @typedef {Object} Provider
+ * @property {string} id
+ * @property {string} label
+ * @property {Array<'movie' | 'series'>} types
+ * @property {false} [titleFilter] Set to false when results are already
+ *   matched by IMDB id, or named differently from Cinemeta (anime).
+ * @property {(context: SearchContext) => Promise<Torrent[]>} search
  */
 
-/** Add new scrapers here; each one only needs to match the provider shape. */
+/**
+ * Add new scrapers here; each one only needs to match the provider shape.
+ *
+ * @type {Provider[]}
+ */
 export const providers = [
   yts,
+  knaben,
   piratebay,
   eztv,
   x1337,
@@ -63,28 +79,113 @@ export async function searchProviders(context) {
     provider.types.includes(context.type),
   )
   const settled = await Promise.allSettled(
-    active.map((provider) =>
-      withTimeout(provider.search(context), SEARCH_TIMEOUT_MS, provider.id),
-    ),
+    active.map((provider) => runProvider(provider, context)),
   )
 
   const torrents = []
   settled.forEach((result, index) => {
-    const provider = active[index]
     if (result.status === 'fulfilled') {
-      torrents.push(
-        ...result.value.map((torrent) => ({
-          ...torrent,
-          provider: provider.label,
-        })),
-      )
+      torrents.push(...result.value)
     } else {
+      const provider = active[index]
       console.warn(`[${provider.id}] ${result.reason?.message ?? result.reason}`)
     }
   })
 
-  cache.set(key, torrents)
+  const merged = mergeDuplicates(torrents)
+  cache.set(key, merged)
+  return merged
+}
+
+/**
+ * Searches one provider, labels its torrents and drops the ones that are not
+ * the requested movie or episode.
+ *
+ * @param {Provider} provider
+ * @param {SearchContext} context
+ * @returns {Promise<Torrent[]>}
+ */
+async function runProvider(provider, context) {
+  const torrents = await withTimeout(
+    provider.search(context),
+    SEARCH_TIMEOUT_MS,
+    provider.id,
+  )
+
   return torrents
+    .filter(
+      (torrent) =>
+        provider.titleFilter === false || matchesRequest(torrent.title, context),
+    )
+    .map((torrent) => ({
+      ...torrent,
+      title: stripEllipsis(torrent.title),
+      provider: torrent.provider ?? provider.label,
+    }))
+}
+
+/**
+ * Collapses torrents several indexes report under the same info hash.
+ *
+ * Indexes cut long names short (The Pirate Bay keeps 64 characters), and the
+ * cut-off part often holds the codec and release group, so the name that
+ * reveals the most details wins, then the longer one. Peer counts are the
+ * highest any index reported.
+ *
+ * @param {Torrent[]} torrents
+ * @returns {Torrent[]}
+ */
+export function mergeDuplicates(torrents) {
+  const byHash = new Map()
+
+  for (const torrent of torrents) {
+    const hash = torrent.infoHash?.toLowerCase()
+    if (!hash) continue
+
+    const existing = byHash.get(hash)
+    if (!existing) {
+      byHash.set(hash, { ...torrent, infoHash: hash })
+      continue
+    }
+
+    if (nameDetail(torrent.title) > nameDetail(existing.title)) {
+      existing.title = torrent.title
+    }
+    existing.seeders = Math.max(existing.seeders ?? 0, torrent.seeders ?? 0)
+    existing.leechers = Math.max(existing.leechers ?? 0, torrent.leechers ?? 0)
+    existing.size ??= torrent.size
+    existing.group ??= torrent.group
+  }
+
+  return [...byHash.values()]
+}
+
+/**
+ * Scores how much a name tells about a release, to choose between names.
+ *
+ * @param {string} [title]
+ * @returns {number}
+ */
+function nameDetail(title = '') {
+  const release = describeRelease(title)
+  const facts = [
+    release.resolution !== 'Unknown',
+    release.source,
+    release.codec,
+    release.audio,
+    release.channels,
+    release.group,
+  ].filter(Boolean).length
+  // Facts decide; length only breaks ties.
+  return facts * 1000 + Math.min(title.length, 999)
+}
+
+/**
+ * @param {string} title
+ * @returns {string}
+ */
+function stripEllipsis(title = '') {
+  return String(title).replace(/\s*(\.{2,}|…)\s*$/, '').trim()
 }
 
 /**
@@ -110,11 +211,7 @@ export async function diagnoseProviders(context) {
     active.map(async (provider) => {
       const started = Date.now()
       try {
-        const torrents = await withTimeout(
-          provider.search(context),
-          SEARCH_TIMEOUT_MS,
-          provider.id,
-        )
+        const torrents = await runProvider(provider, context)
         return {
           id: provider.id,
           label: provider.label,

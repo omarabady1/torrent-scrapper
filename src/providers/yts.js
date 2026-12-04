@@ -1,58 +1,88 @@
 import { fetchJson } from '../util/http.js'
 
-/** YTS rotates domains; try the configured one first, then known mirrors. */
+/**
+ * YTS rotates domains; try the configured one first, then known mirrors.
+ * The API announced movies-api.accel.li as its new home in 2026.
+ */
 const MIRRORS = [
-  ...new Set([
-    process.env.YTS_URL || 'https://yts.mx',
-    'https://yts.lt',
-    'https://yts.am',
-    'https://yts.rs',
-    'https://yts.bz',
-  ]),
+  ...new Set(
+    [
+      process.env.YTS_URL,
+      'https://movies-api.accel.li',
+      'https://yts.pw',
+      'https://yts.lt',
+      'https://yts.mx',
+    ].filter(Boolean),
+  ),
 ]
 
 /**
- * YTS exposes a clean JSON API and already returns info hashes, which makes it
- * the most reliable provider for movies.
+ * YTS exposes a clean JSON API that searches by IMDB id and already returns
+ * info hashes, which makes it the most reliable provider for movies.
  */
 export default {
   id: 'yts',
   label: 'YTS',
   types: ['movie'],
+  // Looked up by IMDB id, so every result is the requested movie.
+  titleFilter: false,
 
   /**
-   * @param {{ title: string, year?: number }} context
+   * @param {import('./index.js').SearchContext} context
    * @returns {Promise<import('./index.js').Torrent[]>}
    */
-  async search({ title, year }) {
-    const data = await fetchFirstWorkingMirror(title)
-    const movies = data?.data?.movies ?? []
+  async search({ imdbId }) {
+    const data = await fetchFirstWorkingMirror(imdbId)
+    const movies = (data?.data?.movies ?? []).filter(
+      (movie) => movie.imdb_code === imdbId,
+    )
 
-    return movies
-      .filter((movie) => !year || !movie.year || Math.abs(movie.year - year) <= 1)
-      .flatMap((movie) =>
-        (movie.torrents ?? []).map((torrent) => ({
-          title: `${movie.title_long} [${torrent.quality} ${torrent.type}]`,
-          infoHash: torrent.hash,
-          seeders: torrent.seeds ?? 0,
-          leechers: torrent.peers ?? 0,
-          size: torrent.size_bytes ?? undefined,
-        })),
-      )
+    return movies.flatMap((movie) =>
+      (movie.torrents ?? []).map((torrent) => ({
+        title: describeTorrent(movie, torrent),
+        infoHash: torrent.hash,
+        seeders: torrent.seeds ?? 0,
+        leechers: torrent.peers ?? 0,
+        size: torrent.size_bytes ?? undefined,
+        group: 'YTS',
+      })),
+    )
   },
 }
 
 /**
- * @param {string} title
+ * YTS lists the technical details as fields instead of a release name, so
+ * build one the release parser understands.
+ *
+ * @param {any} movie
+ * @param {any} torrent
+ * @returns {string}
+ */
+function describeTorrent(movie, torrent) {
+  return [
+    movie.title_long,
+    torrent.quality,
+    torrent.type === 'web' ? 'WEBRip' : torrent.type,
+    torrent.video_codec,
+    Number(torrent.bit_depth) === 10 ? '10bit' : undefined,
+    'AAC',
+    torrent.audio_channels,
+  ]
+    .filter(Boolean)
+    .join(' ')
+}
+
+/**
+ * @param {string} imdbId
  * @returns {Promise<any>}
  */
-async function fetchFirstWorkingMirror(title) {
+async function fetchFirstWorkingMirror(imdbId) {
   let lastError
   for (const baseUrl of MIRRORS) {
     try {
       return await fetchJson(
         `${baseUrl}/api/v2/list_movies.json` +
-          `?query_term=${encodeURIComponent(title)}&limit=20&sort_by=seeds`,
+          `?query_term=${encodeURIComponent(imdbId)}&limit=5`,
         { timeout: 6000 },
       )
     } catch (error) {

@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { describeStream } from '../src/addon.js'
+import { mergeDuplicates } from '../src/providers/index.js'
 import { parseStremioId } from '../src/util/id.js'
+import { matchesRequest } from '../src/util/match.js'
 import { describeRelease, groupFromSlug } from '../src/util/release.js'
 import { extractInfoHash, formatBytes, parseSize } from '../src/util/torrent.js'
 
@@ -24,7 +27,8 @@ test('describeRelease surfaces codec, source and release group', () => {
   )
   assert.equal(release.resolution, '1080p')
   assert.equal(release.source, 'WEB-DL')
-  assert.equal(release.codec, 'x264')
+  assert.equal(release.codec, 'H.264')
+  assert.equal(release.channels, '5.1')
   assert.equal(release.audio, 'DD+')
   assert.equal(release.group, 'FLUX')
 
@@ -101,4 +105,114 @@ test('parseStremioId splits movie and series ids', () => {
     season: 2,
     episode: 5,
   })
+})
+
+test('describeRelease normalizes codecs, HDR, audio and languages', () => {
+  const remux = describeRelease(
+    'Movie.2024.2160p.UHD.BluRay.REMUX.DV.HDR10.HEVC.TrueHD.7.1.Atmos-FGT',
+  )
+  assert.equal(remux.resolution, '2160p')
+  assert.equal(remux.source, 'REMUX')
+  assert.equal(remux.codec, 'H.265')
+  assert.deepEqual(remux.hdr, ['DV', 'HDR10'])
+  assert.equal(remux.audio, 'TrueHD Atmos')
+  assert.equal(remux.channels, '7.1')
+  assert.equal(remux.group, 'FGT')
+
+  // Space-separated names, as TPB and LimeTorrents list them.
+  const spaced = describeRelease('Show S01E01 1080p WEB DL DDP5 1 H 264-NTb')
+  assert.equal(spaced.source, 'WEB-DL')
+  assert.equal(spaced.codec, 'H.264')
+  assert.equal(spaced.audio, 'DD+')
+  assert.equal(spaced.channels, '5.1')
+
+  const dual = describeRelease('Movie 2023 2160p BDRip Ita Eng x265 10bit-NAHOM')
+  assert.deepEqual(dual.languages, ['🇺🇸', '🇮🇹'])
+  assert.equal(dual.bitDepth, '10-bit')
+
+  const subs = describeRelease('Movie.2023.1080p.WEB.H265.EngSubs-Grp')
+  assert.deepEqual(subs.languages, [])
+  assert.deepEqual(subs.subtitles, ['🇺🇸'])
+
+  assert.equal(describeRelease('Show S01E01 REPACK 1080p HEV').codec, 'H.265')
+  assert.equal(describeRelease('Show S01E01 A Shadow of the ...').resolution, 'Unknown')
+  assert.equal(describeRelease('Show S01E01 XviD-AFG').resolution, 'SD')
+})
+
+test('describeRelease ignores site tags after the release group', () => {
+  assert.equal(describeRelease('Show S01E01 1080p WEB H264-CAKES EZTV').group, 'CAKES')
+  assert.equal(describeRelease('Show S01E01 720p WEB x265-MiNX[TGx]').group, 'MiNX')
+  assert.equal(
+    describeRelease('Show S01E01 2160p WEB-DL DDP5 1 HEVC-CMRG mkv EZTV').group,
+    'CMRG',
+  )
+})
+
+test('matchesRequest keeps only the requested movie or episode', () => {
+  const bear = { type: 'series', title: 'The Bear', season: 3, episode: 1 }
+  assert.ok(matchesRequest('The.Bear.S03E01.1080p.WEB.H264-Grp', bear))
+  assert.ok(matchesRequest('www.SceneTime.com - The Bear S03E01 1080p', bear))
+  assert.ok(matchesRequest('The Bear 2022 S03E01 720p', bear))
+  assert.ok(!matchesRequest('The Great S03E01 The Bullet or the Bear', bear))
+  assert.ok(!matchesRequest('The Bear S03E10 1080p', bear))
+  assert.ok(!matchesRequest('The Bear S03E01-02 1080p', bear))
+  assert.ok(!matchesRequest('The Bear S03E01E02 1080p', bear))
+
+  const rings = {
+    type: 'series',
+    title: 'The Lord of the Rings: The Rings of Power',
+    season: 1,
+    episode: 1,
+  }
+  assert.ok(
+    matchesRequest('The Lord Of The Rings - The Rings Of Power (2022) S01E01 (1080p)', rings),
+  )
+
+  const matrix = { type: 'movie', title: 'The Matrix', year: 1999 }
+  assert.ok(matchesRequest('The.Matrix.1999.1080p.BluRay.x264', matrix))
+  assert.ok(matchesRequest('The Matrix (1999) [1080p] [YTS.MX]', matrix))
+  assert.ok(matchesRequest('The Matrix REMASTERED 1999 2160p', matrix))
+  assert.ok(!matchesRequest('The Matrix Reloaded (2003) 1080p', matrix))
+  assert.ok(!matchesRequest('The Matrix 1-4 Pack 1999-2021 1080p', matrix))
+  assert.ok(!matchesRequest('The Matrix Resurrections 2021 1080p', matrix))
+})
+
+test('mergeDuplicates keeps the most informative name and best peer counts', () => {
+  const hash = 'ABCDEF0123456789ABCDEF0123456789ABCDEF01'
+  const [merged, ...rest] = mergeDuplicates([
+    { title: 'Show S01E01 REPACK 1080p HEV', infoHash: hash, seeders: 5, provider: 'TPB' },
+    {
+      title: 'Show.S01E01.REPACK.1080p.HEVC.x265-MeGusta',
+      infoHash: hash.toLowerCase(),
+      seeders: 12,
+      leechers: 3,
+      size: 100,
+      provider: 'EZTV',
+    },
+  ])
+  assert.equal(rest.length, 0)
+  assert.equal(merged.title, 'Show.S01E01.REPACK.1080p.HEVC.x265-MeGusta')
+  assert.equal(merged.seeders, 12)
+  assert.equal(merged.leechers, 3)
+  assert.equal(merged.size, 100)
+  assert.equal(merged.provider, 'TPB')
+})
+
+test('describeStream renders one line per known detail', () => {
+  const title = 'Show.S01E01.1080p.BluRay.TrueHD.7.1.Atmos.HEVC.10bit-d3g'
+  const text = describeStream(
+    { title, seeders: 106, leechers: 4, size: 5046586573, provider: 'TPB' },
+    describeRelease(title),
+  )
+  assert.equal(
+    text,
+    [
+      '👤 106 seeders · 4 peers',
+      '🎞️ H.265 · 10-bit',
+      '🔊 TrueHD Atmos · 7.1',
+      '💾 4.7 GB',
+      '🏷️ d3g',
+      '🔍 TPB',
+    ].join('\n'),
+  )
 })

@@ -38,7 +38,12 @@ export default {
         if (!$row.find('.torrentname a.torType.filmType').length) return []
 
         const nameLink = $row.find('.torrentname a.cellMainLink').first()
-        const name = nameLink.text().trim().replace(/\s+/g, ' ')
+        // The site salts names with "###@" fragments to trip up scrapers.
+        const name = nameLink
+          .text()
+          .replace(/#+@/g, '')
+          .trim()
+          .replace(/\s+/g, ' ')
         const href = nameLink.attr('href')
 
         if (!name || !href) return []

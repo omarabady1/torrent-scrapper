@@ -19,11 +19,11 @@ const TRACKERS = [
 
 export const manifest = {
   id: 'org.community.torrentscraper',
-  version: '1.2.0',
+  version: '1.3.0',
   name: 'Torrent Scraper',
   description:
-    'Aggregates public torrent indexes (YTS, The Pirate Bay, EZTV, 1337x, ' +
-    'LimeTorrents, Kickass, Nyaa, Torrents.csv) into Stremio streams.',
+    'Aggregates public torrent indexes (YTS, Knaben, The Pirate Bay, EZTV, ' +
+    '1337x, LimeTorrents, Kickass, Nyaa, Torrents.csv) into Stremio streams.',
   types: ['movie', 'series'],
   resources: ['stream'],
   idPrefixes: ['tt'],
@@ -69,15 +69,7 @@ builder.defineStreamHandler(async ({ type, id }) => {
  * @returns {object[]}
  */
 function toStreams(torrents, type) {
-  const seen = new Set()
-  const unique = torrents.filter((torrent) => {
-    const hash = torrent.infoHash?.toLowerCase()
-    if (!hash || seen.has(hash)) return false
-    seen.add(hash)
-    return true
-  })
-
-  return unique
+  return torrents
     .map((torrent) => ({
       torrent,
       release: describeRelease(torrent.title, torrent.group),
@@ -89,29 +81,8 @@ function toStreams(torrents, type) {
     )
     .slice(0, MAX_STREAMS)
     .map(({ torrent, release }) => ({
-      name: `${torrent.provider}\n${[
-        release.resolution,
-        release.codec,
-        release.group,
-      ]
-        .filter(Boolean)
-        .join(' · ')}`,
-      title: [
-        torrent.title,
-        [
-          `👤 ${torrent.seeders ?? 0} seeders`,
-          `${torrent.leechers ?? 0} leechers`,
-          `💾 ${formatBytes(torrent.size)}`,
-        ].join(' · '),
-        [
-          `🌐 ${torrent.provider}`,
-          release.source,
-          release.audio,
-          release.hdr ? 'HDR' : undefined,
-        ]
-          .filter(Boolean)
-          .join(' · '),
-      ].join('\n'),
+      name: joinParts([release.resolution, release.source]),
+      title: describeStream(torrent, release),
       infoHash: torrent.infoHash,
       sources: TRACKERS.map((tracker) => `tracker:${tracker}`),
       behaviorHints: {
@@ -125,6 +96,49 @@ function toStreams(torrents, type) {
         ...(type === 'series' ? { filename: torrent.title } : {}),
       },
     }))
+}
+
+/**
+ * One short line per detail, each led by an icon, leaving out what the
+ * torrent name does not state.
+ *
+ * @param {import('./providers/index.js').Torrent} torrent
+ * @param {import('./util/release.js').Release} release
+ * @returns {string}
+ */
+export function describeStream(torrent, release) {
+  const lines = [
+    `👤 ${torrent.seeders ?? 0} seeders · ${torrent.leechers ?? 0} peers`,
+    line('🎞️', [release.codec, ...release.hdr, release.bitDepth]),
+    line('🔊', [
+      release.audio,
+      release.channels,
+      release.languages.join(' '),
+    ]),
+    line('💬', [release.subtitles.join(' ')]),
+    torrent.size ? `💾 ${formatBytes(torrent.size)}` : undefined,
+    line('🏷️', [release.group]),
+    line('🔍', [torrent.provider]),
+  ]
+  return lines.filter(Boolean).join('\n')
+}
+
+/**
+ * @param {string} icon
+ * @param {Array<string | undefined>} parts
+ * @returns {string | undefined}
+ */
+function line(icon, parts) {
+  const text = joinParts(parts)
+  return text ? `${icon} ${text}` : undefined
+}
+
+/**
+ * @param {Array<string | undefined>} parts
+ * @returns {string}
+ */
+function joinParts(parts) {
+  return parts.filter(Boolean).join(' · ')
 }
 
 export { builder }
