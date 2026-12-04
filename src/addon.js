@@ -19,11 +19,11 @@ const TRACKERS = [
 
 export const manifest = {
   id: 'org.community.torrentscraper',
-  version: '1.1.0',
+  version: '1.2.0',
   name: 'Torrent Scraper',
   description:
     'Aggregates public torrent indexes (YTS, The Pirate Bay, EZTV, 1337x, ' +
-    'LimeTorrents, Kickass, Nyaa) into Stremio streams.',
+    'LimeTorrents, Kickass, Nyaa, Torrents.csv) into Stremio streams.',
   types: ['movie', 'series'],
   resources: ['stream'],
   idPrefixes: ['tt'],

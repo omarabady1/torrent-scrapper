@@ -16,6 +16,7 @@ ranks and formats the torrents for Stremio.
 | LimeTorrents | Movies, series | HTML search (info hash in the download link) |
 | Kickass | Movies, series | HTML search + torrent detail pages |
 | Nyaa | Series (anime) | RSS feed with info hash, seeders and size |
+| Torrents.csv | Movies, series | Plain JSON search API (no CDN challenge) |
 
 A failing or blocked provider never breaks the response — its error is logged
 and the remaining providers still return streams.
@@ -63,6 +64,7 @@ All settings are environment variables; see `.env.example`.
 | `LIMETORRENTS_URL` | `https://www.limetorrents.lol` | LimeTorrents base URL |
 | `KICKASS_URL` | `https://kickasstorrents.to` | Kickass base URL |
 | `NYAA_URL` | `https://nyaa.si` | Nyaa base URL |
+| `TORRENTS_CSV_URL` | `https://torrents-csv.com` | Torrents.csv base URL |
 
 Sites move domains regularly. If a provider starts returning nothing, check its
 log line and update the matching `*_URL` variable.
@@ -127,6 +129,13 @@ a credit card.
    does not, choose **Express** manually and keep the root directory as `./`.
 4. Click **Deploy** — no build command or output directory is needed.
 5. Your addon is at `https://<project>.vercel.app/manifest.json`.
+6. Check the deployment and provider reachability at
+   `https://<project>.vercel.app/debug?type=series&id=tt0944947:1:1`.
+
+The `/debug` response lists every provider, whether it succeeded, how many
+results it returned, and the error when it failed. The manifest version must
+match the latest release (`1.2.0`); if it does not, Vercel is still serving an
+old deployment.
 
 Notes:
 
@@ -136,6 +145,8 @@ Notes:
   which the addon treats as a failed provider and ignores. YTS, The Pirate Bay,
   EZTV, LimeTorrents and Kickass generally work.
 - The in-memory cache may reset between cold starts, which only affects latency.
+- `vercel.json` raises the function limit to 30 seconds so slow indexes do not
+  cut off the whole response.
 
 ## Deploy to Render (free tier)
 
