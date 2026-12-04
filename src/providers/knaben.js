@@ -1,4 +1,5 @@
 import { fetchJson } from '../util/http.js'
+import { searchQuery } from '../util/query.js'
 
 const API_URL = process.env.KNABEN_URL || 'https://api.knaben.org/v1'
 
@@ -28,11 +29,9 @@ export default {
    * @param {import('./index.js').SearchContext} context
    * @returns {Promise<import('./index.js').Torrent[]>}
    */
-  async search({ title, year, type, season, episode }) {
-    const query =
-      type === 'series' && season && episode
-        ? `${title} S${pad(season)}E${pad(episode)}`
-        : [title, year].filter(Boolean).join(' ')
+  async search(context) {
+    const { type } = context
+    const query = searchQuery(context)
 
     const data = await fetchJson(API_URL, {
       method: 'POST',
@@ -40,8 +39,7 @@ export default {
       body: JSON.stringify({
         search_type: '100%',
         search_field: 'title',
-        // Punctuation such as "Rings: The" stops the exact-words match.
-        query: query.replace(/[^\p{L}\p{N}]+/gu, ' ').trim(),
+        query,
         categories: CATEGORIES[type],
         order_by: 'seeders',
         order_direction: 'desc',
@@ -68,8 +66,4 @@ export default {
       ]
     })
   },
-}
-
-function pad(value) {
-  return String(value).padStart(2, '0')
 }

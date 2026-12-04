@@ -1,4 +1,5 @@
 import { fetchJson } from '../util/http.js'
+import { searchQuery } from '../util/query.js'
 
 const BASE_URL =
   process.env.TORRENTS_CSV_URL || 'https://torrents-csv.com'
@@ -16,11 +17,8 @@ export default {
    * @param {import('./index.js').SearchContext} context
    * @returns {Promise<import('./index.js').Torrent[]>}
    */
-  async search({ title, year, type, season, episode }) {
-    const query =
-      type === 'series' && season && episode
-        ? `${title} S${pad(season)}E${pad(episode)}`
-        : [title, year].filter(Boolean).join(' ')
+  async search(context) {
+    const query = searchQuery(context)
 
     const data = await fetchJson(
       `${BASE_URL}/service/search?q=${encodeURIComponent(query)}&size=50`,
@@ -42,8 +40,4 @@ export default {
       ]
     })
   },
-}
-
-function pad(value) {
-  return String(value).padStart(2, '0')
 }

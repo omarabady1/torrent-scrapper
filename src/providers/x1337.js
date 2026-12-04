@@ -1,6 +1,7 @@
 import * as cheerio from 'cheerio'
 import { fetchText } from '../util/http.js'
 import { extractInfoHash, parseSize } from '../util/torrent.js'
+import { searchQuery } from '../util/query.js'
 
 const BASE_URL = process.env.X1337_URL || 'https://1337x.to'
 const MAX_DETAIL_PAGES = 6
@@ -19,11 +20,9 @@ export default {
    * @param {import('./index.js').SearchContext} context
    * @returns {Promise<import('./index.js').Torrent[]>}
    */
-  async search({ title, year, type, season, episode }) {
-    const query =
-      type === 'series' && season && episode
-        ? `${title} S${pad(season)}E${pad(episode)}`
-        : [title, year].filter(Boolean).join(' ')
+  async search(context) {
+    const { year, type } = context
+    const query = searchQuery(context)
 
     const html = await fetchText(
       `${BASE_URL}/search/${encodeURIComponent(query)}/1/`,
@@ -83,8 +82,4 @@ async function resolveMagnet(candidate) {
 
 function toNumber(text) {
   return Number(String(text).replace(/[^\d]/g, '')) || 0
-}
-
-function pad(value) {
-  return String(value).padStart(2, '0')
 }

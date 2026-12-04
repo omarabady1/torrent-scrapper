@@ -1,4 +1,5 @@
 import { fetchJson } from '../util/http.js'
+import { searchQuery } from '../util/query.js'
 
 const BASE_URL = process.env.APIBAY_URL || 'https://apibay.org'
 
@@ -21,11 +22,9 @@ export default {
    * @param {import('./index.js').SearchContext} context
    * @returns {Promise<import('./index.js').Torrent[]>}
    */
-  async search({ title, year, type, season, episode }) {
-    const query =
-      type === 'series' && season && episode
-        ? `${title} S${pad(season)}E${pad(episode)}`
-        : [title, year].filter(Boolean).join(' ')
+  async search(context) {
+    const { year, type } = context
+    const query = searchQuery(context)
 
     const rows = await fetchJson(`${BASE_URL}/q.php?q=${encodeURIComponent(query)}&cat=0`)
     if (!Array.isArray(rows)) return []
@@ -49,8 +48,4 @@ export default {
       size: Number(row.size) || undefined,
     }))
   },
-}
-
-function pad(value) {
-  return String(value).padStart(2, '0')
 }

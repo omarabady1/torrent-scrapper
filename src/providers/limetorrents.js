@@ -2,6 +2,7 @@ import * as cheerio from 'cheerio'
 import { fetchText } from '../util/http.js'
 import { groupFromSlug } from '../util/release.js'
 import { parseSize } from '../util/torrent.js'
+import { searchQuery } from '../util/query.js'
 
 const BASE_URL = process.env.LIMETORRENTS_URL || 'https://www.limetorrents.lol'
 
@@ -18,11 +19,9 @@ export default {
    * @param {import('./index.js').SearchContext} context
    * @returns {Promise<import('./index.js').Torrent[]>}
    */
-  async search({ title, year, type, season, episode }) {
-    const query =
-      type === 'series' && season && episode
-        ? `${title} S${pad(season)}E${pad(episode)}`
-        : [title, year].filter(Boolean).join(' ')
+  async search(context) {
+    const { type } = context
+    const query = searchQuery(context)
 
     const slug = query.replace(/[^a-z0-9]+/gi, '-').replace(/^-+|-+$/g, '')
     const html = await fetchText(
@@ -66,10 +65,6 @@ export default {
 
     return usable.map(({ category, ...torrent }) => torrent)
   },
-}
-
-function pad(value) {
-  return String(value).padStart(2, '0')
 }
 
 /**

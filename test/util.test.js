@@ -4,6 +4,7 @@ import { describeStream } from '../src/addon.js'
 import { mergeDuplicates } from '../src/providers/index.js'
 import { parseStremioId } from '../src/util/id.js'
 import { matchesRequest } from '../src/util/match.js'
+import { searchQuery } from '../src/util/query.js'
 import { rankStreams } from '../src/util/rank.js'
 import { decodeBencode } from '../src/util/scrape.js'
 import { describeRelease, groupFromSlug } from '../src/util/release.js'
@@ -277,4 +278,38 @@ test('decodeBencode reads a tracker scrape reply', () => {
   const [key] = Object.keys(files)
   assert.equal(Buffer.from(key, 'latin1').toString('hex'), hash.toString('hex'))
   assert.deepEqual(files[key], { complete: 56, downloaded: 843, incomplete: 11 })
+})
+
+test('rankStreams lifts preferred release groups that are alive', () => {
+  const candidate = (title, seeders) => ({
+    torrent: { title, seeders, provider: 'TPB', infoHash: title },
+    release: describeRelease(title),
+  })
+  const ranked = rankStreams(
+    [
+      candidate('Show S01E01 720p WEB h264-EDITH', 164),
+      candidate('Show S01E01 1080p HEVC x265-MeGusta', 8),
+      candidate('Show S01E01 1080p WEB H264-TheCuteness', 43),
+      candidate('Show S01E01 720p HEVC x265-MeGusta', 1),
+    ],
+    'series',
+  ).map(({ torrent }) => torrent.title)
+
+  assert.deepEqual(ranked, [
+    'Show S01E01 1080p WEB H264-TheCuteness',
+    'Show S01E01 1080p HEVC x265-MeGusta',
+    'Show S01E01 720p WEB h264-EDITH',
+    'Show S01E01 720p HEVC x265-MeGusta',
+  ])
+})
+
+test('searchQuery drops punctuation that breaks index searches', () => {
+  assert.equal(
+    searchQuery({ type: 'series', title: "X-Men '97", season: 1, episode: 1 }),
+    'X Men 97 S01E01',
+  )
+  assert.equal(
+    searchQuery({ type: 'movie', title: 'Spider-Man: No Way Home', year: 2021 }),
+    'Spider Man No Way Home 2021',
+  )
 })

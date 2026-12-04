@@ -30,6 +30,19 @@ const TRACKERS = [
   'udp://tracker.tiny-vps.com:6969/announce',
   'udp://opentracker.io:6969/announce',
   'udp://tracker-udp.gbitt.info:80/announce',
+  // Also seen on magnets that start reliably in Stremio.
+  'udp://zer0day.ch:1337/announce',
+  'udp://tracker.publictracker.xyz:6969/announce',
+  'udp://wepzone.net:6969/announce',
+  'udp://tracker.filemail.com:6969/announce',
+  'udp://tracker.bittor.pw:1337/announce',
+  'udp://tracker.corpscorp.online:80/announce',
+  'udp://tracker.004430.xyz:1337/announce',
+  'udp://t.overflow.biz:6969/announce',
+  'udp://tracker.peerfect.org:6969/announce',
+  'udp://tracker.auctor.tv:6969/announce',
+  'udp://evan.im:6969/announce',
+  'udp://open.ftorrent.com:443/announce',
 ]
 
 export const manifest = {

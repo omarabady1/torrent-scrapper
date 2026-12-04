@@ -54,6 +54,7 @@ All settings are environment variables; see `.env.example`.
 | `PORT` | `7000` | HTTP port |
 | `HOST` | `0.0.0.0` | Bind address |
 | `MAX_STREAMS` | `30` | Streams returned per request |
+| `PREFERRED_GROUPS` | `MeGusta,TheCuteness` | Release groups ranked first when they have at least 2 seeders |
 | `HEALTHY_SEEDERS` | `10` | Seeders a torrent needs to rank in the healthy group |
 | `SCRAPE_TRACKERS` | opentrackr, open.tracker.cl | Comma-separated tracker scrape URLs for live seeder counts |
 | `SCRAPE_TIMEOUT_MS` | `4000` | Timeout for each tracker scrape |
@@ -120,7 +121,8 @@ formatting for you.
    all hashes), because index counts can be weeks old and a "dead" torrent
    never starts.
 8. Streams are ranked by how likely they are to play well
-   (`src/util/rank.js`): YTS releases first for movies, then healthy swarms,
+   (`src/util/rank.js`): YTS releases first for movies, then preferred release
+   groups (`PREFERRED_GROUPS`, MeGusta and TheCuteness by default), then healthy swarms,
    then 1080p over 720p over 2160p, then H.264 over H.265 (Dolby Vision-only
    and oversized files last), then seeders. The list is trimmed to
    `MAX_STREAMS`.

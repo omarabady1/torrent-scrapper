@@ -1,6 +1,7 @@
 import * as cheerio from 'cheerio'
 import { fetchText } from '../util/http.js'
 import { parseSize } from '../util/torrent.js'
+import { cleanTitle, pad } from '../util/query.js'
 
 const BASE_URL = process.env.NYAA_URL || 'https://nyaa.si'
 
@@ -22,7 +23,7 @@ export default {
   async search({ title, season, episode }) {
     if (!season || !episode) return []
 
-    const query = `${title} ${pad(episode)}`
+    const query = `${cleanTitle(title)} ${pad(episode)}`
     const rss = await fetchText(
       `${BASE_URL}/?page=rss&q=${encodeURIComponent(query)}&c=0_0&f=0`,
       { timeout: 12000 },
@@ -49,8 +50,4 @@ export default {
         ]
       })
   },
-}
-
-function pad(value) {
-  return String(value).padStart(2, '0')
 }

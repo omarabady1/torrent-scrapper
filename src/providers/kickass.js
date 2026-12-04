@@ -1,6 +1,7 @@
 import * as cheerio from 'cheerio'
 import { fetchText } from '../util/http.js'
 import { extractInfoHash, parseSize } from '../util/torrent.js'
+import { searchQuery } from '../util/query.js'
 
 const BASE_URL = process.env.KICKASS_URL || 'https://kickasstorrents.to'
 const MAX_DETAILS = 6
@@ -19,11 +20,8 @@ export default {
    * @param {import('./index.js').SearchContext} context
    * @returns {Promise<import('./index.js').Torrent[]>}
    */
-  async search({ title, year, type, season, episode }) {
-    const query =
-      type === 'series' && season && episode
-        ? `${title} S${pad(season)}E${pad(episode)}`
-        : [title, year].filter(Boolean).join(' ')
+  async search(context) {
+    const query = searchQuery(context)
 
     const html = await fetchText(
       `${BASE_URL}/usearch/${encodeURIComponent(query)}/`,
@@ -89,8 +87,4 @@ async function resolveMagnet(candidate) {
     leechers: candidate.leechers,
     size: candidate.size,
   }
-}
-
-function pad(value) {
-  return String(value).padStart(2, '0')
 }
