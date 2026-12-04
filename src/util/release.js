@@ -5,12 +5,12 @@
  */
 
 const RESOLUTIONS = [
-  { label: '2160p', rank: 6, re: /\b(2160p|4320p|3840x2160)\b/ },
-  { label: '1440p', rank: 5, re: /\b1440p\b/ },
-  { label: '1080p', rank: 4, re: /\b(1080[pi]|1920x1080)\b/ },
-  { label: '720p', rank: 3, re: /\b(720p|1280x720)\b/ },
-  { label: '576p', rank: 2, re: /\b576p\b/ },
-  { label: '480p', rank: 2, re: /\b(480p|360p)\b/ },
+  { label: '2160p', re: /\b(2160p|4320p|3840x2160)\b/ },
+  { label: '1440p', re: /\b1440p\b/ },
+  { label: '1080p', re: /\b(1080[pi]|1920x1080)\b/ },
+  { label: '720p', re: /\b(720p|1280x720)\b/ },
+  { label: '576p', re: /\b576p\b/ },
+  { label: '480p', re: /\b(480p|360p)\b/ },
 ]
 
 /** "UHD"/"4K" can describe the source, so an explicit resolution wins. */
@@ -131,7 +131,6 @@ const SITE_SUFFIX =
 /**
  * @typedef {Object} Release
  * @property {string} resolution e.g. "1080p", "SD", "CAM" or "Unknown".
- * @property {number} rank Higher is better; used to sort streams.
  * @property {string} [source] e.g. "BluRay", "WEB-DL", "REMUX".
  * @property {string} [codec] e.g. "H.265", "H.264", "AV1".
  * @property {string} [bitDepth] e.g. "10-bit".
@@ -164,7 +163,7 @@ export function describeRelease(title = '', groupHint) {
   if (MULTI_AUDIO.test(audioText)) languages.push('Multi')
 
   return {
-    ...detectResolution(text),
+    resolution: detectResolution(text),
     source: firstMatch(text, SOURCES),
     codec: firstMatch(text, CODECS),
     bitDepth: firstMatch(text, BIT_DEPTHS),
@@ -198,18 +197,18 @@ function normalize(title) {
 
 /**
  * @param {string} text Normalized name.
- * @returns {{ resolution: string, rank: number }}
+ * @returns {string}
  */
 function detectResolution(text) {
-  if (CAM.test(text)) return { resolution: 'CAM', rank: 0 }
+  if (CAM.test(text)) return 'CAM'
 
   const match =
     RESOLUTIONS.find(({ re }) => re.test(text)) ??
     (UHD.test(text) ? RESOLUTIONS[0] : undefined)
 
-  if (match) return { resolution: match.label, rank: match.rank }
-  if (SD_HINT.test(text)) return { resolution: 'SD', rank: 2 }
-  return { resolution: 'Unknown', rank: 1 }
+  if (match) return match.label
+  if (SD_HINT.test(text)) return 'SD'
+  return 'Unknown'
 }
 
 /**

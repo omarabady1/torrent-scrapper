@@ -2,6 +2,7 @@ import sdk from 'stremio-addon-sdk'
 import { resolveMeta } from './meta.js'
 import { searchProviders } from './providers/index.js'
 import { parseStremioId } from './util/id.js'
+import { rankStreams } from './util/rank.js'
 import { describeRelease } from './util/release.js'
 import { formatBytes } from './util/torrent.js'
 
@@ -9,12 +10,26 @@ const { addonBuilder } = sdk
 
 const MAX_STREAMS = Number(process.env.MAX_STREAMS) || 30
 
+/**
+ * Announced alongside DHT so Stremio finds peers quickly. More live trackers
+ * mean a faster start, especially for small swarms.
+ */
 const TRACKERS = [
   'udp://tracker.opentrackr.org:1337/announce',
+  'http://tracker.opentrackr.org:1337/announce',
   'udp://open.demonii.com:1337/announce',
   'udp://open.stealth.si:80/announce',
   'udp://tracker.torrent.eu.org:451/announce',
   'udp://exodus.desync.com:6969/announce',
+  'udp://open.tracker.cl:1337/announce',
+  'udp://explodie.org:6969/announce',
+  'udp://tracker.theoks.net:6969/announce',
+  'udp://tracker.qu.ax:6969/announce',
+  'udp://tracker.srv00.com:6969/announce',
+  'udp://tracker.dler.org:6969/announce',
+  'udp://tracker.tiny-vps.com:6969/announce',
+  'udp://opentracker.io:6969/announce',
+  'udp://tracker-udp.gbitt.info:80/announce',
 ]
 
 export const manifest = {
@@ -69,22 +84,21 @@ builder.defineStreamHandler(async ({ type, id }) => {
  * @returns {object[]}
  */
 function toStreams(torrents, type) {
-  return torrents
-    .map((torrent) => ({
-      torrent,
-      release: describeRelease(torrent.title, torrent.group),
-    }))
-    .sort(
-      (a, b) =>
-        b.release.rank - a.release.rank ||
-        (b.torrent.seeders ?? 0) - (a.torrent.seeders ?? 0),
-    )
+  const candidates = torrents.map((torrent) => ({
+    torrent,
+    release: describeRelease(torrent.title, torrent.group),
+  }))
+
+  return rankStreams(candidates, type)
     .slice(0, MAX_STREAMS)
     .map(({ torrent, release }) => ({
       name: joinParts([release.resolution, release.source]),
       title: describeStream(torrent, release),
       infoHash: torrent.infoHash,
-      sources: TRACKERS.map((tracker) => `tracker:${tracker}`),
+      sources: [
+        ...TRACKERS.map((tracker) => `tracker:${tracker}`),
+        `dht:${torrent.infoHash}`,
+      ],
       behaviorHints: {
         bingeGroup: [
           'torrentscraper',
@@ -93,7 +107,6 @@ function toStreams(torrents, type) {
         ]
           .filter(Boolean)
           .join('-'),
-        ...(type === 'series' ? { filename: torrent.title } : {}),
       },
     }))
 }

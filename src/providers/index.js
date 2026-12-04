@@ -1,6 +1,7 @@
 import { createCache } from '../util/cache.js'
 import { matchesRequest } from '../util/match.js'
 import { describeRelease } from '../util/release.js'
+import { scrapePeers } from '../util/scrape.js'
 import eztv from './eztv.js'
 import kickass from './kickass.js'
 import knaben from './knaben.js'
@@ -28,6 +29,7 @@ import yts from './yts.js'
  * @property {number} [size]
  * @property {string} [provider] Defaults to the provider's label.
  * @property {string} [group] Release group when the listing truncates it.
+ * @property {boolean} [livePeers] Peer counts come from a tracker scrape.
  *
  * @typedef {Object} Provider
  * @property {string} id
@@ -92,9 +94,31 @@ export async function searchProviders(context) {
     }
   })
 
-  const merged = mergeDuplicates(torrents)
+  const merged = await withLivePeers(mergeDuplicates(torrents))
   cache.set(key, merged)
   return merged
+}
+
+/**
+ * Replaces index-reported peer counts with what trackers see right now.
+ * Torrents the trackers do not know keep their reported counts.
+ *
+ * @param {Torrent[]} torrents
+ * @returns {Promise<Torrent[]>}
+ */
+async function withLivePeers(torrents) {
+  let live
+  try {
+    live = await scrapePeers(torrents.map((torrent) => torrent.infoHash))
+  } catch (error) {
+    console.warn(`[scrape] ${error.message}`)
+    return torrents
+  }
+
+  return torrents.map((torrent) => {
+    const peers = live.get(torrent.infoHash)
+    return peers ? { ...torrent, ...peers, livePeers: true } : torrent
+  })
 }
 
 /**

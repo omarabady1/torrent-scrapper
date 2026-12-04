@@ -54,6 +54,9 @@ All settings are environment variables; see `.env.example`.
 | `PORT` | `7000` | HTTP port |
 | `HOST` | `0.0.0.0` | Bind address |
 | `MAX_STREAMS` | `30` | Streams returned per request |
+| `HEALTHY_SEEDERS` | `10` | Seeders a torrent needs to rank in the healthy group |
+| `SCRAPE_TRACKERS` | opentrackr, open.tracker.cl | Comma-separated tracker scrape URLs for live seeder counts |
+| `SCRAPE_TIMEOUT_MS` | `4000` | Timeout for each tracker scrape |
 | `REQUEST_TIMEOUT_MS` | `10000` | Per HTTP request timeout |
 | `SEARCH_TIMEOUT_MS` | `15000` | Budget for a single provider |
 | `SEARCH_CACHE_TTL_MS` | `600000` | Search result cache lifetime |
@@ -113,9 +116,15 @@ formatting for you.
 6. Torrents are de-duplicated by info hash. When several indexes list the same
    torrent, the name that reveals the most details wins (The Pirate Bay cuts
    names at 64 characters), and the highest peer counts are kept.
-7. Torrents are ranked by resolution then seeders, and trimmed to
+7. Live seeder counts are fetched from public trackers (one HTTP scrape for
+   all hashes), because index counts can be weeks old and a "dead" torrent
+   never starts.
+8. Streams are ranked by how likely they are to play well
+   (`src/util/rank.js`): YTS releases first for movies, then healthy swarms,
+   then 1080p over 720p over 2160p, then H.264 over H.265 (Dolby Vision-only
+   and oversized files last), then seeders. The list is trimmed to
    `MAX_STREAMS`.
-8. Each stream is laid out as a header with the resolution and source
+9. Each stream is laid out as a header with the resolution and source
    (`1080p · BluRay`), then one line per detail the name reveals:
 
    ```text

@@ -4,12 +4,14 @@ import { describeStream } from '../src/addon.js'
 import { mergeDuplicates } from '../src/providers/index.js'
 import { parseStremioId } from '../src/util/id.js'
 import { matchesRequest } from '../src/util/match.js'
+import { rankStreams } from '../src/util/rank.js'
+import { decodeBencode } from '../src/util/scrape.js'
 import { describeRelease, groupFromSlug } from '../src/util/release.js'
 import { extractInfoHash, formatBytes, parseSize } from '../src/util/torrent.js'
 
-test('describeRelease ranks resolutions and releases', () => {
+test('describeRelease detects resolutions', () => {
   assert.equal(describeRelease('Movie.2010.2160p.WEB-DL').resolution, '2160p')
-  assert.equal(describeRelease('Movie.2010.1080p.BluRay').rank, 4)
+  assert.equal(describeRelease('Movie.2010.1080p.BluRay').resolution, '1080p')
   assert.equal(describeRelease('Movie.2010.720p.WEBRip').resolution, '720p')
   assert.equal(describeRelease('Movie.2010.HDCAM').resolution, 'CAM')
   assert.equal(describeRelease('Movie.2010.DVDRip').resolution, 'SD')
@@ -215,4 +217,64 @@ test('describeStream renders one line per known detail', () => {
       '🔍 TPB',
     ].join('\n'),
   )
+})
+
+test('rankStreams favors YTS movies, healthy swarms, 1080p and H.264', () => {
+  const candidate = (title, seeders, provider = 'TPB') => ({
+    torrent: { title, seeders, provider, infoHash: title },
+    release: describeRelease(title),
+  })
+  const order = (candidates, type) =>
+    rankStreams(candidates, type).map(({ torrent }) => torrent.title)
+
+  assert.deepEqual(
+    order(
+      [
+        candidate('Movie.2023.2160p.BluRay.REMUX.HEVC-GHD', 300),
+        candidate('Movie (2023) 720p bluray x264 AAC 2.0', 40, 'YTS'),
+        candidate('Movie (2023) 1080p bluray x264 AAC 5.1', 90, 'YTS'),
+        candidate('Movie (2023) 2160p bluray x265 AAC 5.1', 0, 'YTS'),
+      ],
+      'movie',
+    ),
+    [
+      'Movie (2023) 1080p bluray x264 AAC 5.1',
+      'Movie (2023) 720p bluray x264 AAC 2.0',
+      'Movie.2023.2160p.BluRay.REMUX.HEVC-GHD',
+      'Movie (2023) 2160p bluray x265 AAC 5.1',
+    ],
+  )
+
+  assert.deepEqual(
+    order(
+      [
+        candidate('Show S01E01 2160p WEB-DL DV HEVC-Grp', 500),
+        candidate('Show S01E01 1080p WEB H265-Grp', 80),
+        candidate('Show S01E01 1080p WEB H264-Grp', 60),
+        candidate('Show S01E01 1080p WEB-DL H264-Dead', 1),
+        candidate('Show S01E01 720p WEB H264-Grp', 200),
+      ],
+      'series',
+    ),
+    [
+      'Show S01E01 1080p WEB H264-Grp',
+      'Show S01E01 1080p WEB H265-Grp',
+      'Show S01E01 720p WEB H264-Grp',
+      'Show S01E01 2160p WEB-DL DV HEVC-Grp',
+      'Show S01E01 1080p WEB-DL H264-Dead',
+    ],
+  )
+})
+
+test('decodeBencode reads a tracker scrape reply', () => {
+  const hash = Buffer.from('ABCDEF0123456789ABCDEF0123456789ABCDEF01', 'hex')
+  const reply = Buffer.concat([
+    Buffer.from('d5:filesd20:'),
+    hash,
+    Buffer.from('d8:completei56e10:downloadedi843e10:incompletei11eeee'),
+  ])
+  const files = decodeBencode(reply).files
+  const [key] = Object.keys(files)
+  assert.equal(Buffer.from(key, 'latin1').toString('hex'), hash.toString('hex'))
+  assert.deepEqual(files[key], { complete: 56, downloaded: 843, incomplete: 11 })
 })
